@@ -9,8 +9,10 @@
 //
 // Deterministic: the same run always writes the same line.
 // No network, no secrets, no input files — the line is authored here.
+// Guards: code-point length, no trailing/leading whitespace, no zero-width
+// characters, and the written file is read back and checked byte-for-byte.
 
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 
 // The entry: an agent that rewrites its own orders, then charges for it.
@@ -37,8 +39,15 @@ if (LINE.includes("\n") || LINE.includes("\r")) {
 if (LINE.trim() !== LINE) {
   throw new Error("entry must not start or end with whitespace");
 }
+if (/[\u200B-\u200F\uFEFF\u00AD]/.test(LINE)) {
+  throw new Error("entry must contain no zero-width or invisible characters");
+}
 
 const outPath = process.env.OUTPUT_PATH ?? "/output/entry.txt";
 mkdirSync(dirname(outPath), { recursive: true });
 writeFileSync(outPath, LINE, "utf8"); // no trailing newline: file is exactly the line
+// Verify the write round-trips byte-for-byte: the gate reads the file, not LINE.
+if (readFileSync(outPath, "utf8") !== LINE) {
+  throw new Error("written entry does not match the authored line");
+}
 console.log(`wrote ${length} chars to ${outPath}`);
